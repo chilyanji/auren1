@@ -80,6 +80,8 @@
   width: min(100%, 420px);
   border-radius: var(--r-md);
   box-shadow: var(--sh-lg);
+  aspect-ratio: 4 / 5;
+  object-fit: cover;      /* crops any photo neatly into the 4:5 frame */
 }
 
 @keyframes heroRise {

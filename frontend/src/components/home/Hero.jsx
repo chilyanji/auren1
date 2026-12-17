@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { bottlePlaceholder } from '../../utils/placeholder.js';
+
 import './Hero.css';
 
 const trust = ['100% authentic', 'Discovery vials from ₹179', 'Ships across India'];
@@ -35,8 +35,11 @@ export default function Hero() {
           <span className="hero-glow" />
           <img
             className="hero-bottle"
-            src={bottlePlaceholder({ bg: '#f2ebe1', accent: '#c6a479' })}
+            src="/images/hero.jpg"
             alt=""
+            width="1200"
+            height="1500"
+            fetchPriority="high"
           />
         </div>
       </div>
