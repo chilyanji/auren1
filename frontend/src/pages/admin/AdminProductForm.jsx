@@ -78,9 +78,15 @@ export default function AdminProductForm() {
   useEffect(() => {
     if (isNew) return undefined;
     let cancelled = false;
-    load()
-      .catch((err) => { if (!cancelled) setBanner(err.message ?? 'Could not load the product'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      try {
+        await load();
+      } catch (err) {
+        if (!cancelled) setBanner(err.message ?? 'Could not load the product');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [isNew, load]);
 

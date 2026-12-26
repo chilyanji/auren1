@@ -53,9 +53,6 @@ export function CartProvider({ children }) {
 
   const refresh = useCallback(async () => {
     try {
-      /* loadGuest() sets the view itself. The old one-liner,
-         `(await loadGuest(), undefined) ?? EMPTY_VIEW`, always evaluated to
-         EMPTY_VIEW for guests and wiped their cart from the screen. */
       if (isAuthenticated) setView(await cartService.get());
       else await loadGuest();
     } catch (err) {
@@ -226,6 +223,7 @@ export function CartProvider({ children }) {
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useCart() {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error('useCart must be used inside <CartProvider>');

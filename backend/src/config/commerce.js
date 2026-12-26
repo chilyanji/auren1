@@ -52,6 +52,10 @@ export const CUSTOMER_CANCELLABLE = ['pending', 'confirmed', 'packed'];
 /** Statuses after which stock must NOT be returned automatically. */
 export const STOCK_HELD_STATUSES = ['pending', 'confirmed', 'packed', 'shipped', 'delivered'];
 
+/* An account may hold at most this many unpaid Razorpay orders at once.
+   Without a cap, creating pending orders would lock stock for free. */
+export const MAX_PENDING_ONLINE_ORDERS = 5;
+
 export const COD = {
   enabled: true,
   fee: 49,

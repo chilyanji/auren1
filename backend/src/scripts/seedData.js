@@ -154,8 +154,8 @@ export const categories = [
 /* Development accounts only. seed.js refuses to run with
    NODE_ENV=production without --force. Never ship these. */
 export const users = [
-  { name: 'Store Admin', email: 'admin@sillage.in', password: 'Admin12345', role: 'admin',    phone: '9000000001' },
-  { name: 'Test Buyer',  email: 'buyer@sillage.in', password: 'Buyer12345', role: 'customer', phone: '9000000002' },
+  { name: 'Store Admin', email: 'admin@sillage.in', role: 'admin',    phone: '9000000001' },
+  { name: 'Test Buyer',  email: 'buyer@sillage.in', role: 'customer', phone: '9000000002' },
 ];
 
 /* Development coupons. Exercise every branch of the evaluator:

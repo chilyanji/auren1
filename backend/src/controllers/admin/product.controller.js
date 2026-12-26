@@ -5,7 +5,7 @@ import Product from '../../models/Product.js';
 import Brand from '../../models/Brand.js';
 import Order from '../../models/Order.js';
 import StockAdjustment from '../../models/StockAdjustment.js';
-import { serializeAdminProduct } from '../../serializers/product.serializer.js';
+import { serializeProduct } from '../../serializers/product.serializer.js';
 import { refreshStockFlags } from '../../services/inventory.service.js';
 
 /* Every writable field, listed explicitly. Spreading req.body onto a
@@ -46,7 +46,7 @@ export const listProducts = asyncHandler(async (req, res) => {
   ]);
 
   sendSuccess(res, {
-    data: docs.map(serializeAdminProduct),
+    data: docs.map(serializeProduct),
     meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   });
 });
@@ -55,7 +55,7 @@ export const listProducts = asyncHandler(async (req, res) => {
 export const getProduct = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id).lean();
   if (!product) throw ApiError.notFound('Product not found');
-  sendSuccess(res, { data: { product: serializeAdminProduct(product) } });
+  sendSuccess(res, { data: { product: serializeProduct(product) } });
 });
 
 /** POST /api/admin/products */
@@ -77,7 +77,7 @@ export const createProduct = asyncHandler(async (req, res) => {
 
   sendSuccess(res, {
     status: 201, message: 'Product created',
-    data: { product: serializeAdminProduct(product.toObject()) },
+    data: { product: serializeProduct(product.toObject()) },
   });
 });
 
@@ -104,7 +104,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
 
   sendSuccess(res, {
     message: 'Product updated',
-    data: { product: serializeAdminProduct(product.toObject()) },
+    data: { product: serializeProduct(product.toObject()) },
   });
 });
 
@@ -126,7 +126,7 @@ export const deleteProduct = asyncHandler(async (req, res) => {
     await product.save();
     return sendSuccess(res, {
       message: 'This product appears in past orders, so it was archived rather than deleted',
-      data: { archived: true, product: serializeAdminProduct(product.toObject()) },
+      data: { archived: true, product: serializeProduct(product.toObject()) },
     });
   }
 
@@ -141,33 +141,73 @@ export const deleteProduct = asyncHandler(async (req, res) => {
 export const adjustStock = asyncHandler(async (req, res) => {
   const { sku, stock, reason, note = '' } = req.body;
 
-  const product = await Product.findById(req.params.id);
+  const skuCode = String(sku).toUpperCase();
+  const product = await Product.findById(req.params.id).select('variants');
   if (!product) throw ApiError.notFound('Product not found');
 
-  const variant = product.variants.find((v) => v.sku === String(sku).toUpperCase());
+  const variant = product.variants.find((v) => v.sku === skuCode);
   if (!variant) throw ApiError.notFound('That SKU is not on this product');
 
   const before = variant.stock;
-  variant.stock = stock;
-  await product.save();          // the hook refreshes inStock / hasSample
+  const delta = stock - before;
 
-  // Belt and braces: save() handles it, but keep the two paths identical.
+  /* Apply the admin's change as a delta in one atomic pipeline update.
+     Reading the variant and saving the whole product would overwrite a
+     stock reservation that landed between those two steps. */
+  const updated = await Product.findOneAndUpdate(
+    { _id: product._id, 'variants.sku': skuCode },
+    [{
+      $set: {
+        variants: {
+          $map: {
+            input: '$variants',
+            as: 'v',
+            in: {
+              $cond: [
+                { $eq: ['$$v.sku', skuCode] },
+                {
+                  $mergeObjects: [
+                    '$$v',
+                    {
+                      stock: {
+                        $cond: [
+                          { $gt: [{ $add: [{ $ifNull: ['$$v.stock', 0] }, delta] }, 0] },
+                          { $add: ['$$v.stock', delta] },
+                          0,
+                        ],
+                      },
+                    },
+                  ],
+                },
+                '$$v',
+              ],
+            },
+          },
+        },
+      },
+    }],
+    { new: true },
+  );
+  if (!updated) throw ApiError.notFound('Product not found');
+
   await refreshStockFlags(product._id);
+  const afterProduct = await Product.findById(product._id);
+  const after = afterProduct.variants.find((v) => v.sku === skuCode)?.stock ?? 0;
 
   await StockAdjustment.create({
     product: product._id,
-    sku: variant.sku,
+    sku: skuCode,
     before,
-    after: stock,
-    delta: stock - before,
+    after,
+    delta: after - before,
     reason,
     note,
     by: req.user._id,
   });
 
   sendSuccess(res, {
-    message: `Stock for ${variant.sku} set to ${stock}`,
-    data: { product: serializeAdminProduct(product.toObject()) },
+    message: `Stock for ${skuCode} set to ${after}`,
+    data: { product: serializeProduct(afterProduct.toObject()) },
   });
 });
 

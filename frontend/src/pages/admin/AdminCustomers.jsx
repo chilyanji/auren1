@@ -39,7 +39,9 @@ export default function AdminCustomers() {
     }
   }, [q, page]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    (async () => { await load(); })();
+  }, [load]);
 
   const toggleActive = async (row) => {
     const next = !row.isActive;

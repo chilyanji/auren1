@@ -19,9 +19,9 @@ body {
   color: var(--c-ink);
   font-family: var(--f-body);
   font-size: var(--fs-base);
-  font-weight: var(--fw-light);
+  font-weight: var(--fw-reg);
   line-height: var(--lh-base);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
@@ -35,7 +35,7 @@ img, picture, svg, video {
 
 h1, h2, h3, h4 {
   font-family: var(--f-display);
-  font-weight: var(--fw-reg);
+  font-weight: var(--fw-bold);
   line-height: var(--lh-tight);
   letter-spacing: var(--ls-tight);
   text-wrap: balance;          /* ignored by old browsers, no harm */
@@ -105,6 +105,7 @@ main[tabindex="-1"]:focus,
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

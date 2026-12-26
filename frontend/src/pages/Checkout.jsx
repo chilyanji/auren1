@@ -69,23 +69,33 @@ export default function Checkout() {
 
   /* ---------- serviceability follows the chosen pincode ---------- */
   useEffect(() => {
-    if (!selected?.pincode) { setServiceability(null); return undefined; }
-
     let cancelled = false;
-    setCheckingPin(true);
 
-    paymentService
-      .serviceability(selected.pincode, Math.max(0, cart.subtotal - cart.couponDiscount), shippingMode)
-      .then((data) => {
+    (async () => {
+      if (!selected?.pincode) {
+        setServiceability(null);
+        return;
+      }
+
+      setCheckingPin(true);
+      try {
+        const data = await paymentService.serviceability(
+          selected.pincode,
+          Math.max(0, cart.subtotal - cart.couponDiscount),
+          shippingMode,
+        );
         if (cancelled) return;
         setServiceability(data);
         /* Pick a method the customer can actually use, rather than
            leaving a disabled radio selected. */
         if (!data.codAvailable && data.onlinePaymentAvailable) setMethod('razorpay');
         else if (data.codAvailable) setMethod((m) => (m === 'razorpay' && !data.onlinePaymentAvailable ? 'cod' : m));
-      })
-      .catch(() => { if (!cancelled) setServiceability(null); })
-      .finally(() => { if (!cancelled) setCheckingPin(false); });
+      } catch {
+        if (!cancelled) setServiceability(null);
+      } finally {
+        if (!cancelled) setCheckingPin(false);
+      }
+    })();
 
     return () => { cancelled = true; };
   }, [selected?.pincode, cart.subtotal, cart.couponDiscount, shippingMode]);

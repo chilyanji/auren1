@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { productService } from '../services/product.service.js';
 import { withImagesAll } from '../utils/placeholder.js';
@@ -10,84 +10,93 @@ import { withImagesAll } from '../utils/placeholder.js';
 export function useProducts() {
   const { categorySlug } = useParams();
   const { search } = useLocation();
+  const requestKey = `${categorySlug ?? ''}${search}`;
 
-  const [items, setItems] = useState([]);
-  const [meta, setMeta] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [result, setResult] = useState({ items: [], meta: null, error: null, key: null });
 
   /* Keeps the previous results on screen while new ones load, so toggling a
      filter doesn't collapse the page to an empty box and bounce the scroll. */
-  const hasLoadedOnce = useRef(false);
-
   useEffect(() => {
-    const controller = new AbortController();
-
-    setLoading(true);
-    setError(null);
+    let cancelled = false;
 
     productService
-      .list({ categorySlug, search, signal: controller.signal })
+      .list({ categorySlug, search })
       .then(({ data, meta: m }) => {
-        setItems(withImagesAll(data));
-        setMeta(m);
-        hasLoadedOnce.current = true;
-        setLoading(false);
+        if (cancelled) return;
+        setResult({ items: withImagesAll(data), meta: m, error: null, key: requestKey });
       })
       .catch((err) => {
-        /* An aborted request means a newer one is already in flight —
+        /* A superseded request means a newer one is already in flight —
            do NOT clear loading or show an error, or the UI flickers an
            error for every keystroke in a filter. */
-        if (err.aborted) return;
-        setError(err.message);
-        setLoading(false);
+        if (cancelled || err.aborted) return;
+        setResult((prev) => ({ ...prev, error: err.message, key: requestKey }));
       });
 
-    /* Cancels the previous request on every change. Without this, a slow
+    /* Ignores the previous request on every change. Without this, a slow
        response for "woody" can arrive AFTER a fast one for "woody+floral"
        and overwrite it — the classic listing race condition. */
-    return () => controller.abort();
-  }, [categorySlug, search]);
+    return () => { cancelled = true; };
+  }, [categorySlug, search, requestKey]);
 
-  return { items, meta, loading, error, isFirstLoad: loading && !hasLoadedOnce.current };
+  const loading = result.key !== requestKey;
+  const hasLoadedOnce = result.key !== null;
+
+  return {
+    items: result.items,
+    meta: result.meta,
+    loading,
+    error: loading ? null : result.error,
+    isFirstLoad: loading && !hasLoadedOnce,
+  };
 }
 
 /** Single product plus its related items. */
 export function useProduct(slug) {
-  const [product, setProduct] = useState(null);
-  const [related, setRelated] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [error, setError] = useState(null);
+  const [result, setResult] = useState({
+    product: null, related: [], error: null, notFound: false, key: null,
+  });
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    setLoading(true);
-    setNotFound(false);
-    setError(null);
-    setProduct(null);
+    let cancelled = false;
 
     productService
-      .getBySlug(slug, { signal: controller.signal })
+      .getBySlug(slug)
       .then((p) => {
-        setProduct(withImagesAll([p])[0]);
-        setLoading(false);
+        if (cancelled) return null;
+        setResult({
+          product: withImagesAll([p])[0], related: [], error: null, notFound: false, key: slug,
+        });
         // Related is secondary — fetch after, and never block the page on it.
-        return productService.getRelated(slug, { signal: controller.signal });
+        return productService.getRelated(slug);
       })
-      .then((list) => { if (list) setRelated(withImagesAll(list)); })
+      .then((list) => {
+        if (cancelled || !list) return;
+        setResult((prev) => (prev.key === slug ? { ...prev, related: withImagesAll(list) } : prev));
+      })
       .catch((err) => {
-        if (err.aborted) return;
-        if (err.status === 404) setNotFound(true);
-        else setError(err.message);
-        setLoading(false);
+        if (cancelled || err.aborted) return;
+        setResult({
+          product: null,
+          related: [],
+          error: err.status === 404 ? null : err.message,
+          notFound: err.status === 404,
+          key: slug,
+        });
       });
 
-    return () => controller.abort();
+    return () => { cancelled = true; };
   }, [slug]);
 
-  return { product, related, loading, notFound, error };
+  const loading = result.key !== slug;
+
+  return {
+    product: loading ? null : result.product,
+    related: result.related,
+    loading,
+    notFound: loading ? false : result.notFound,
+    error: loading ? null : result.error,
+  };
 }
 
 /** The three homepage rails in one request. */
@@ -95,28 +104,37 @@ export function useHomepage() {
   const [data, setData] = useState({ featured: [], newArrivals: [], bestSellers: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [request, setRequest] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
 
     productService
-      .homepage({ signal: controller.signal })
+      .homepage()
       .then((d) => {
+        if (cancelled) return;
         setData({
           featured: withImagesAll(d.featured),
           newArrivals: withImagesAll(d.newArrivals),
           bestSellers: withImagesAll(d.bestSellers),
         });
+        setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (err.aborted) return;
+        if (cancelled || err.aborted) return;
         setError(err.message);
         setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => { cancelled = true; };
+  }, [request]);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setRequest((n) => n + 1);
   }, []);
 
-  return { ...data, loading, error };
+  return { ...data, loading, error, retry };
 }

@@ -1,8 +1,10 @@
 import app from './app.js';
 import { env } from './config/env.js';
-import { connectDB, disconnectDB, ensureIndexes } from './config/db.js';
+import { connectDB, disconnectDB } from './config/db.js';
+import { startOrderExpiryScheduler } from './services/payment.service.js';
 
 let server;
+let expiryTimer;
 
 async function start() {
   try {
@@ -12,27 +14,16 @@ async function start() {
     process.exit(1);
   }
 
-  /* Phase 13: a new database has no indexes, and with autoIndex off in
-     production nothing else would create them. See config/db.js. */
-  if (env.ensureIndexesOnStart) {
-    const started = Date.now();
-    const { models, failed } = await ensureIndexes();
-    if (failed.length) {
-      for (const f of failed) console.error(`[db] index build failed for ${f.model}: ${f.error}`);
-    } else {
-      console.log(`[db] indexes checked for ${models} models in ${Date.now() - started} ms`);
-    }
-  }
-
   server = app.listen(env.port, () => {
     console.log('');
-    console.log(`  API      http://localhost:${env.port}/api`);
-    console.log(`  Health   http://localhost:${env.port}/api/health`);
-    if (env.serveFrontend) console.log(`  Shop     ${env.siteUrl}`);
-    console.log(`  Env      ${env.nodeEnv}`);
-    console.log(`  Uploads  ${env.uploadStorage}`);
+    console.log(`  API    http://localhost:${env.port}/api`);
+    console.log(`  Health http://localhost:${env.port}/api/health`);
+    console.log(`  Env    ${env.nodeEnv}`);
     console.log('');
   });
+
+  // Release stock held by abandoned online checkouts every minute.
+  expiryTimer = startOrderExpiryScheduler();
 }
 
 start();
@@ -51,6 +42,7 @@ function shutdown(signal) {
   force.unref();
 
   const done = async () => {
+    if (expiryTimer) clearInterval(expiryTimer);
     await disconnectDB().catch(() => {});
     console.log('[server] Closed cleanly');
     process.exit(0);

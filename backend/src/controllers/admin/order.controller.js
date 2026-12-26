@@ -118,5 +118,8 @@ export const adminRefund = asyncHandler(async (req, res) => {
 
   if (!result.refunded) throw ApiError.conflict(`Refund not issued: ${result.reason}`);
 
-  sendSuccess(res, { message: 'Refund initiated', data: { order: serializeOrder(order) } });
+  sendSuccess(res, {
+    message: result.fullyRefunded ? 'Full refund initiated' : 'Partial refund initiated',
+    data: { order: serializeOrder(result.order ?? order), refund: { id: result.refundId, amount: result.amount } },
+  });
 });

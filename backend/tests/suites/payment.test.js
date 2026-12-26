@@ -51,10 +51,18 @@ async function pendingOnlineOrder(gatewayId = 'order_TEST123') {
   return order;
 }
 
-const capturedEvent = (eventId, gatewayId) => ({
+/* Razorpay always includes the captured amount (paise) and currency.
+   The default matches the pendingOnlineOrder() total of ₹1,500. */
+const capturedEvent = (eventId, gatewayId, { amount = 150000, currency = 'INR' } = {}) => ({
   eventId,
   event: 'payment.captured',
-  payload: { payment: { entity: { id: 'pay_TEST999', order_id: gatewayId } } },
+  payload: {
+    payment: {
+      entity: {
+        id: 'pay_TEST999', order_id: gatewayId, amount, currency,
+      },
+    },
+  },
 });
 
 describe('Payment service', () => {

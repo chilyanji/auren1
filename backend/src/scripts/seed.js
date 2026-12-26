@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { connectDB, disconnectDB, ensureIndexes } from '../config/db.js';
+import { connectDB, disconnectDB } from '../config/db.js';
 import { env } from '../config/env.js';
 import Brand from '../models/Brand.js';
 import Category from '../models/Category.js';
@@ -16,25 +17,24 @@ async function run() {
     console.error('[seed] Refusing to run with NODE_ENV=production. Pass --force if you really mean it.');
     process.exit(1);
   }
-
-  await connectDB();
-  console.log(`[seed] target database: ${mongoose.connection.name} on ${mongoose.connection.host}`);
-
-  /* Phase 13: a second guard that does not depend on NODE_ENV. Setting
-     MONGO_URI to the live database in a terminal and forgetting it there
-     must not let one "npm run seed" wipe real orders and customers. The
-     seed creates no orders, so any order means the data is not ours. */
-  const existingOrders = await Order.estimatedDocumentCount();
-  if (existingOrders > 0 && !process.argv.includes('--force')) {
-    console.error(`[seed] Refusing: "${mongoose.connection.name}" already has ${existingOrders} order(s).`);
-    console.error('[seed] Seeding deletes every order, customer and product in it.');
-    console.error('[seed] If this really is a development database: npm run seed -- --force');
-    await disconnectDB();
+  if (env.isProd && (!process.env.SEED_ADMIN_PASSWORD || !process.env.SEED_BUYER_PASSWORD)) {
+    console.error('[seed] Production seeding requires SEED_ADMIN_PASSWORD and SEED_BUYER_PASSWORD.');
     process.exit(1);
   }
 
-  // Unique indexes must exist before the inserts they protect.
-  await ensureIndexes();
+  /* Never reuse a checked-in password. Each run gets fresh credentials,
+     printed once below in development; supply env vars to choose your own. */
+  const generatedAdmin = crypto.randomBytes(12).toString('base64url');
+  const generatedBuyer = crypto.randomBytes(12).toString('base64url');
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || generatedAdmin;
+  const buyerPassword = process.env.SEED_BUYER_PASSWORD || generatedBuyer;
+  const seedUsers = users.map((u) => ({
+    ...u,
+    password: u.role === 'admin' ? adminPassword : buyerPassword,
+  }));
+
+  await connectDB();
+  console.log(`[seed] target database: ${mongoose.connection.name}`);
 
   console.log('[seed] clearing catalogue, users, coupons and orders...');
   await Promise.all([
@@ -57,8 +57,14 @@ async function run() {
 
   /* create(), not insertMany() — insertMany skips document middleware,
      including any password-hashing hook on the User schema. */
-  const createdUsers = await User.create(users);
-  console.log(`[seed] ${createdUsers.length} users (admin: ${users[0].email})`);
+  const createdUsers = await User.create(seedUsers);
+  console.log(`[seed] ${createdUsers.length} users (admin: ${seedUsers[0].email})`);
+  if (!process.env.SEED_ADMIN_PASSWORD) {
+    console.log(`[seed] generated admin password (shown once): ${adminPassword}`);
+  }
+  if (!process.env.SEED_BUYER_PASSWORD) {
+    console.log(`[seed] generated buyer password (shown once): ${buyerPassword}`);
+  }
 
   const createdCoupons = await Coupon.create(coupons);
   console.log(`[seed] ${createdCoupons.length} coupons (${coupons.map((c) => c.code).join(', ')})`);

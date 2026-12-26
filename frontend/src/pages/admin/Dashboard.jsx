@@ -21,12 +21,18 @@ export default function Dashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
-    adminService.summary(days)
-      .then((d) => { if (!cancelled) { setData(d); setError(''); } })
-      .catch((err) => { if (!cancelled) setError(err.message ?? 'Could not load analytics'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      setLoading(true);
+      try {
+        const d = await adminService.summary(days);
+        if (!cancelled) { setData(d); setError(''); }
+      } catch (err) {
+        if (!cancelled) setError(err.message ?? 'Could not load analytics');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => { cancelled = true; };
   }, [days]);

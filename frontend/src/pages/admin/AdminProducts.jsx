@@ -47,7 +47,9 @@ export default function AdminProducts() {
     }
   }, [q, status, lowStock, page]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    (async () => { await load(); })();
+  }, [load]);
 
   const remove = async (row) => {
     if (!window.confirm(`Delete "${row.name}"? Products used in orders are archived instead.`)) return;
@@ -137,29 +139,20 @@ export default function AdminProducts() {
         <Pager meta={meta} onPage={(p) => setParam('page', String(p))} />
       </div>
 
-      <StockModal product={stockFor} onClose={() => setStockFor(null)} onSaved={load} />
+      {stockFor && (
+        <StockModal key={stockFor._id} product={stockFor} onClose={() => setStockFor(null)} onSaved={load} />
+      )}
     </div>
   );
 }
 
 function StockModal({ product, onClose, onSaved }) {
-  const [sku, setSku] = useState('');
-  const [stock, setStock] = useState(0);
+  const first = product.variants[0];
+  const [sku, setSku] = useState(first?.sku ?? '');
+  const [stock, setStock] = useState(first?.stock ?? 0);
   const [reason, setReason] = useState('restock');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-
-  // Reset whenever a different product opens the modal.
-  useEffect(() => {
-    if (!product) return;
-    const first = product.variants[0];
-    setSku(first?.sku ?? '');
-    setStock(first?.stock ?? 0);
-    setReason('restock');
-    setNote('');
-  }, [product]);
-
-  if (!product) return null;
 
   const pick = (nextSku) => {
     setSku(nextSku);

@@ -35,9 +35,15 @@ export default function OrderDetail() {
 
   useEffect(() => {
     let cancelled = false;
-    load()
-      .catch(() => { if (!cancelled) setOrder(null); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      try {
+        await load();
+      } catch {
+        if (!cancelled) setOrder(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [load]);
 

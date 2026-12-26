@@ -1,0 +1,5 @@
+- hero-perfume.jpg: Photo by monicore on Pixabay (https://pixabay.com/photos/bottle-perfume-perfume-bottle-glass-2387210/)
+- mood-oud.jpg: Photo by Yummymoon on Pixabay (https://pixabay.com/photos/glass-bottle-empty-wine-glass-565914/)
+- mood-citrus.jpg: Photo by fietzfotos on Pixabay (https://pixabay.com/photos/lemons-fruits-citrus-mediterranean-8594421/)
+- mood-floral.jpg: Photo by karishea on Pixabay (https://pixabay.com/photos/tulip-flower-flower-vase-vase-2569334/)
+- discovery-vials.jpg: Photo by pixel2013 on Pixabay (https://pixabay.com/photos/perfume-flacon-glass-bottle-bottle-2142817/)

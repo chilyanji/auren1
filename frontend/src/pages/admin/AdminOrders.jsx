@@ -42,7 +42,9 @@ export default function AdminOrders() {
     }
   }, [q, status, paymentStatus, page]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    (async () => { await load(); })();
+  }, [load]);
 
   return (
     <div>

@@ -34,8 +34,7 @@ export async function connectDB() {
 
     /* Mongoose builds every declared index on startup. Convenient in dev,
        dangerous in production: a background build on a large collection can
-       stall writes. Build them deliberately there instead — Phase 13's
-       ensureIndexes() below, run by server.js and the setup scripts. */
+       stall writes. Build them deliberately there instead. */
     autoIndex: !env.isProd,
   });
 
@@ -48,30 +47,3 @@ export async function disconnectDB() {
 }
 
 export const isDbUp = () => mongoose.connection.readyState === 1;
-
-/**
- * Phase 13: creates every index declared on the loaded models that the
- * database does not have yet. A brand-new production database starts with
- * none, and several are not just for speed: the unique ones on email, SKU,
- * order number and webhook event id are what stop duplicates, and product
- * search needs its text index.
- *
- * createIndexes() only adds. It never drops an index, and an index that
- * already exists costs one quick round trip. Failures are collected rather
- * than thrown, so one bad index (e.g. duplicate data blocking a unique
- * index) is reported without stopping the others.
- *
- * @returns {{ models: number, failed: { model: string, error: string }[] }}
- */
-export async function ensureIndexes() {
-  const names = mongoose.modelNames();
-  const failed = [];
-  for (const name of names) {
-    try {
-      await mongoose.model(name).createIndexes();
-    } catch (err) {
-      failed.push({ model: name, error: err.message });
-    }
-  }
-  return { models: names.length, failed };
-}

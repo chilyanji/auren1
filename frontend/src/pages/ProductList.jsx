@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { SlidersHorizontal, X as CloseIcon } from 'lucide-react';
 
@@ -12,31 +12,12 @@ import Pagination from '../components/common/Pagination.jsx';
 import { useProductFilters } from '../hooks/useProductFilters.js';
 import { useProducts } from '../hooks/useProducts.js';
 import { useSeo } from '../hooks/useSeo.js';
-import { useMediaQuery } from '../hooks/useMediaQuery.js';
-import { useModalFocus } from '../hooks/useModalFocus.js';
 import { CATEGORY_MAP } from '../data/categories.js';
 import { CATEGORY_DESCRIPTIONS, SHOP_DESCRIPTION } from '../utils/seo.js';
 import './ProductList.css';
 
 export default function ProductList() {
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  /* Below 900px (see ProductList.css) the filters become a slide-out
-     drawer, and only then do they behave as a modal: inert while closed so
-     keyboard users cannot tab into checkboxes they cannot see, focus moved
-     in and kept in while open, Escape to close. On desktop the same panel
-     is an ordinary sidebar and none of this applies. */
-  const isDrawerMode = useMediaQuery('(max-width: 900px)');
-  const drawerActive = isDrawerMode && drawerOpen;
-  const drawerRef = useRef(null);
-  useModalFocus(drawerActive, drawerRef);
-
-  useEffect(() => {
-    if (!drawerActive) return undefined;
-    const onKeyDown = (e) => { if (e.key === 'Escape') setDrawerOpen(false); };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [drawerActive]);
 
   const {
     filters, activeCount, toggleValue, setValue,
@@ -77,33 +58,19 @@ export default function ProductList() {
       </header>
 
       <div className="pl-toolbar">
-        <button
-          type="button"
-          className="pl-filter-btn"
-          onClick={() => setDrawerOpen(true)}
-          aria-expanded={drawerActive}
-          aria-controls="pl-filters"
-        >
-          <SlidersHorizontal size={16} strokeWidth={1.6} aria-hidden="true" />
+        <button type="button" className="pl-filter-btn" onClick={() => setDrawerOpen(true)}>
+          <SlidersHorizontal size={16} strokeWidth={1.6} />
           Filters{activeCount > 0 && <span className="pl-filter-count">{activeCount}</span>}
         </button>
         <SortSelect value={filters.sort} onChange={setSort} />
       </div>
 
       <div className="pl-body">
-        <div
-          id="pl-filters"
-          ref={drawerRef}
-          className={`pl-aside${drawerOpen ? ' is-open' : ''}`}
-          {...(isDrawerMode
-            ? { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Filters', tabIndex: -1 }
-            : {})}
-          inert={isDrawerMode && !drawerOpen}
-        >
+        <div className={`pl-aside${drawerOpen ? ' is-open' : ''}`}>
           <div className="pl-aside-head">
             <span className="u-eyebrow">Filters</span>
             <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close filters">
-              <CloseIcon size={19} strokeWidth={1.5} aria-hidden="true" />
+              <CloseIcon size={19} strokeWidth={1.5} />
             </button>
           </div>
 

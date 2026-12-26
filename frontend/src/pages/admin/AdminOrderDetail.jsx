@@ -26,9 +26,15 @@ export default function AdminOrderDetail() {
 
   useEffect(() => {
     let cancelled = false;
-    load()
-      .catch(() => { if (!cancelled) setData(null); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      try {
+        await load();
+      } catch {
+        if (!cancelled) setData(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [load]);
 

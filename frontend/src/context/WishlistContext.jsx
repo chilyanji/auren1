@@ -16,16 +16,26 @@ export function WishlistProvider({ children }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (initialising) return;
-    if (!isAuthenticated) { setIds(new Set()); return; }
-
+    if (initialising) return undefined;
     let cancelled = false;
-    setLoading(true);
 
-    wishlistService.get()
-      .then((data) => { if (!cancelled) setIds(new Set(data.productIds)); })
-      .catch(() => { if (!cancelled) setIds(new Set()); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      if (!isAuthenticated) {
+        setIds(new Set());
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const data = await wishlistService.get();
+        if (!cancelled) setIds(new Set(data.productIds));
+      } catch {
+        if (!cancelled) setIds(new Set());
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => { cancelled = true; };
   }, [isAuthenticated, initialising]);
@@ -74,6 +84,7 @@ export function WishlistProvider({ children }) {
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useWishlist() {
   const ctx = useContext(WishlistContext);
   if (!ctx) throw new Error('useWishlist must be used inside <WishlistProvider>');

@@ -26,9 +26,11 @@ export default function Account() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const [prevUser, setPrevUser] = useState(user);
+  if (user !== prevUser) {
+    setPrevUser(user);
     if (user) setProfile({ name: user.name ?? '', phone: user.phone ?? '' });
-  }, [user]);
+  }
 
   const load = useCallback(async () => {
     const data = await addressService.list();
@@ -38,9 +40,15 @@ export default function Account() {
 
   useEffect(() => {
     let cancelled = false;
-    load()
-      .catch(() => { if (!cancelled) setAddresses([]); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    (async () => {
+      try {
+        await load();
+      } catch {
+        if (!cancelled) setAddresses([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [load]);
 

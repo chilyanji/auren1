@@ -37,7 +37,9 @@ export default function AdminCoupons() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    (async () => { await load(); })();
+  }, [load]);
 
   const remove = async (row) => {
     if (!window.confirm(`Delete ${row.code}? Codes used on orders are disabled instead.`)) return;
@@ -98,20 +100,21 @@ export default function AdminCoupons() {
         />
       </div>
 
-      <CouponModal coupon={editing} onClose={() => setEditing(null)} onSaved={load} />
+      <CouponModal
+        key={editing ? editing._id ?? 'new' : 'closed'}
+        coupon={editing}
+        onClose={() => setEditing(null)}
+        onSaved={load}
+      />
     </div>
   );
 }
 
 function CouponModal({ coupon, onClose, onSaved }) {
-  const [form, setForm] = useState(BLANK);
+  const [form, setForm] = useState(() => (coupon ? { ...BLANK, ...coupon } : BLANK));
   const [errors, setErrors] = useState({});
   const [banner, setBanner] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (coupon) { setForm({ ...BLANK, ...coupon }); setErrors({}); setBanner(''); }
-  }, [coupon]);
 
   if (!coupon) return null;
   const isNew = !coupon._id;

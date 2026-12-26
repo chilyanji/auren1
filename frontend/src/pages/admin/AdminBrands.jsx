@@ -25,7 +25,9 @@ export default function AdminBrands() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    (async () => { await load(); })();
+  }, [load]);
 
   const remove = async (row) => {
     if (!window.confirm(`Delete ${row.name}?`)) return;
@@ -74,20 +76,21 @@ export default function AdminBrands() {
         />
       </div>
 
-      <BrandModal brand={editing} onClose={() => setEditing(null)} onSaved={load} />
+      <BrandModal
+        key={editing ? editing._id ?? 'new' : 'closed'}
+        brand={editing}
+        onClose={() => setEditing(null)}
+        onSaved={load}
+      />
     </div>
   );
 }
 
 function BrandModal({ brand, onClose, onSaved }) {
-  const [form, setForm] = useState(BLANK);
+  const [form, setForm] = useState(() => (brand ? { ...BLANK, ...brand } : BLANK));
   const [errors, setErrors] = useState({});
   const [banner, setBanner] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (brand) { setForm({ ...BLANK, ...brand }); setErrors({}); setBanner(''); }
-  }, [brand]);
 
   if (!brand) return null;
   const isNew = !brand._id;

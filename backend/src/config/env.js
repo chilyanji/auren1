@@ -1,8 +1,4 @@
 import 'dotenv/config';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /* Keys without a safe default. Missing any of these is a configuration
    error, not a runtime condition — so we exit rather than limp along. */
@@ -75,54 +71,6 @@ function parseSameSite(raw) {
   return v;
 }
 
-/* ---- Phase 13: deployment ---- */
-
-/** 'true'/'false'/'1'/'0'/'yes'/'no' -> boolean; anything else -> fallback. */
-function parseBool(raw, fallback) {
-  if (raw == null || raw.trim() === '') return fallback;
-  const v = raw.trim().toLowerCase();
-  if (['true', '1', 'yes', 'on'].includes(v)) return true;
-  if (['false', '0', 'no', 'off'].includes(v)) return false;
-  console.warn(`[config] "${raw}" is not true/false — using ${fallback}.`);
-  return fallback;
-}
-
-function parseChoice(name, allowed, fallback) {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === '') return fallback;
-  const v = raw.trim().toLowerCase();
-  if (allowed.includes(v)) return v;
-  console.warn(`[config] ${name}="${raw}" is not ${allowed.join('|')} — using ${fallback}.`);
-  return fallback;
-}
-
-/* CLIENT_IP_HEADER: a header that the hosting edge SETS to the visitor's
-   address and that a visitor cannot forge. On Render the edge is
-   Cloudflare, which sets CF-Connecting-IP. Leave it empty on a VPS behind
-   your own Nginx (TRUST_PROXY=1 handles that case). Only a plain header
-   name is accepted. */
-function parseHeaderName(raw) {
-  const v = (raw ?? '').trim().toLowerCase();
-  if (!v) return '';
-  if (!/^[a-z0-9-]{1,64}$/.test(v)) {
-    console.warn(`[config] CLIENT_IP_HEADER="${raw}" is not a header name — ignoring it.`);
-    return '';
-  }
-  return v;
-}
-
-/* Phase 13: Render tells every web service its own address in
-   RENDER_EXTERNAL_URL (https://<name>.onrender.com). Using it as the
-   default means the first deploy works without typing the address, which
-   is not known until the service exists. CLIENT_URL / SITE_URL, when set,
-   always win (a custom domain is set that way). */
-const DEFAULT_ORIGIN = process.env.RENDER_EXTERNAL_URL?.trim() || 'http://localhost:5173';
-
-if (isProd && !process.env.CLIENT_URL && !process.env.RENDER_EXTERNAL_URL) {
-  console.warn('[config] CLIENT_URL is not set: only http://localhost:5173 may send write requests. '
-    + 'Set CLIENT_URL (and SITE_URL) to the shop\'s public address.');
-}
-
 export const env = {
   nodeEnv,
   isProd,
@@ -136,7 +84,7 @@ export const env = {
   // Comma-separated so staging and production origins can be added later.
   // Also the allow-list for the CSRF Origin check — list EVERY origin the
   // storefront is served from.
-  clientOrigins: (process.env.CLIENT_URL ?? DEFAULT_ORIGIN)
+  clientOrigins: (process.env.CLIENT_URL ?? 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean),
@@ -146,40 +94,12 @@ export const env = {
      the first CLIENT_URL; set it explicitly in production
      (e.g. SITE_URL=https://www.sillage.in). No trailing slash. */
   siteUrl: (process.env.SITE_URL
-    ?? (process.env.CLIENT_URL ?? DEFAULT_ORIGIN).split(',')[0])
+    ?? (process.env.CLIENT_URL ?? 'http://localhost:5173').split(',')[0])
     .trim()
     .replace(/\/+$/, ''),
 
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   cookieSameSite: parseSameSite(process.env.COOKIE_SAMESITE),
-
-  /* ---- Phase 13 ---- */
-  clientIpHeader: parseHeaderName(process.env.CLIENT_IP_HEADER),
-
-  /* Where uploaded product photos live.
-       disk   backend/uploads/ — a VPS or any host with a persistent disk
-       mongo  GridFS in the same database — hosts whose disk is wiped on
-              every restart or deploy (Render free, most PaaS free tiers)
-     Image URLs are /uploads/<name> either way. */
-  uploadStorage: parseChoice('UPLOAD_STORAGE', ['disk', 'mongo'], 'disk'),
-
-  /* One service serves the shop, the admin and the API from one origin.
-     Same origin means no CORS, and the login cookie stays first-party. */
-  serveFrontend: parseBool(process.env.SERVE_FRONTEND, isProd),
-  frontendDist: path.resolve(BACKEND_ROOT, process.env.FRONTEND_DIST?.trim() || '../frontend/dist'),
-
-  /* Content-Security-Policy on the shop's pages.
-       enforce      block anything outside the allow-list (default)
-       report-only  allow it, but log a violation in the browser console
-       off          no policy (diagnosis only) */
-  cspMode: parseChoice('CSP_MODE', ['enforce', 'report-only', 'off'], 'enforce'),
-
-  /* Build any missing MongoDB index when the server starts. A new
-     database has none, and the unique ones (email, SKU, order number,
-     webhook event id) protect correctness. Already-built indexes cost
-     nothing. Turn off only for a very large store whose index builds you
-     schedule yourself. */
-  ensureIndexesOnStart: parseBool(process.env.ENSURE_INDEXES_ON_START, true),
 
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID ?? '',

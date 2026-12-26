@@ -85,6 +85,31 @@ export async function evaluateCoupon({ code, lines, subtotal, userId }) {
   return { coupon, discount, eligibleSubtotal };
 }
 
+/**
+ * Atomically reserves one use of a coupon. Evaluation above gives a clear
+ * message to the shopper; this guarded increment is what actually stops
+ * two concurrent checkouts from both taking the last redemption.
+ */
+export async function claimCoupon(code, session = null) {
+  if (!code) return null;
+  const now = new Date();
+  const coupon = await Coupon.findOneAndUpdate(
+    {
+      code: String(code).toUpperCase().trim(),
+      isActive: true,
+      $and: [
+        { $or: [{ startsAt: null }, { startsAt: { $exists: false } }, { startsAt: { $lte: now } }] },
+        { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gte: now } }] },
+        { $or: [{ usageLimit: 0 }, { usageLimit: { $exists: false } }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
+      ],
+    },
+    { $inc: { usedCount: 1 } },
+    { new: true, session },
+  );
+  if (!coupon) throw ApiError.badRequest('This coupon is no longer available');
+  return coupon;
+}
+
 /** Called once an order is committed. Separate from evaluation on purpose. */
 export async function consumeCoupon(code, session = null) {
   if (!code) return;

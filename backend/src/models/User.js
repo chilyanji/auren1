@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+/* One checkout at a time per account. The lease lives in MongoDB rather
+   than process memory, so it also holds across multiple API instances. */
 
 const addressSchema = new mongoose.Schema(
   {
@@ -47,6 +49,8 @@ const userSchema = new mongoose.Schema(
     isActive:          { type: Boolean, default: true },
     lastLoginAt:       { type: Date, default: null },
     passwordChangedAt: { type: Date, default: null },
+    checkoutLockToken: { type: String, default: null, select: false },
+    checkoutLockUntil: { type: Date, default: null, select: false },
   },
   {
     timestamps: true,

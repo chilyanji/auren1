@@ -22,16 +22,20 @@ export default function Orders() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
-    orderService.list(`?page=${page}&limit=10`)
-      .then(({ data, meta: m }) => {
+    (async () => {
+      setLoading(true);
+      try {
+        const { data, meta: m } = await orderService.list(`?page=${page}&limit=10`);
         if (cancelled) return;
         setOrders(data);
         setMeta(m);
-      })
-      .catch(() => { if (!cancelled) setOrders([]); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      } catch {
+        if (!cancelled) setOrders([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => { cancelled = true; };
   }, [page]);

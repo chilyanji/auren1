@@ -2,15 +2,10 @@
   "name": "perfume-store-backend",
   "version": "1.0.0",
   "type": "module",
-  "engines": {
-    "node": ">=22.12"
-  },
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/scripts/seed.js",
-    "create-admin": "node src/scripts/createAdmin.js",
-    "ensure-indexes": "node src/scripts/ensureIndexes.js",
     "expire-orders": "node src/scripts/expireOrders.js",
     "clean-uploads": "node src/scripts/cleanUploads.js",
     "test": "vitest run",

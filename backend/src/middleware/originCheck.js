@@ -43,7 +43,8 @@ export function requireTrustedOrigin({ allowedOrigins, exemptPaths = [], cookieN
 
   return function originCheck(req, res, next) {
     if (SAFE_METHODS.has(req.method)) return next();
-    if (exemptPaths.some((p) => req.originalUrl.startsWith(p))) return next();
+    const requestPath = req.originalUrl.split('?')[0].replace(/\/+$/, '');
+    if (exemptPaths.some((p) => requestPath === p || requestPath.startsWith(`${p}/`))) return next();
 
     const origin = req.get('origin');
     if (origin) {

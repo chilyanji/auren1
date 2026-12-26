@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Heart, Minus, Plus, ShieldCheck, Truck, RotateCcw } from 'lucide-react';
 
@@ -26,6 +26,10 @@ import './ProductDetail.css';
 
 export default function ProductDetail() {
   const { slug } = useParams();
+  return <ProductDetailView key={slug} slug={slug} />;
+}
+
+function ProductDetailView({ slug }) {
   const { product, related, loading, notFound } = useProduct(slug);
   const { addItem, busy } = useCart();
   const { isWished, toggle } = useWishlist();
@@ -49,21 +53,10 @@ export default function ProductDetail() {
       : null;
   }, [bottles]);
 
-  const [sku, setSku] = useState(null);
+  const [chosenSku, setChosenSku] = useState(null);
   const [qty, setQty] = useState(1);
   const [withSample, setWithSample] = useState(false);
-
-  /* Two jobs:
-     1. The product arrives asynchronously, so useState's initial value is
-        computed before any data exists. This applies the real default.
-     2. Clicking a related product changes the slug WITHOUT unmounting this
-        component, so stale size, quantity and wishlist state would carry
-        over to a different fragrance. */
-  useEffect(() => {
-    setSku(defaultSku);
-    setQty(1);
-    setWithSample(false);
-  }, [defaultSku, slug]);
+  const sku = chosenSku ?? defaultSku;
 
   const trail = product
     ? [
@@ -187,7 +180,7 @@ export default function ProductDetail() {
                 selectedSku={selected?.sku}
                 /* Reset quantity on size change — 3 of a 50 ml with 12 in
                    stock must not carry into a 100 ml with 4 in stock. */
-                onSelect={(next) => { setSku(next); setQty(1); }}
+                onSelect={(next) => { setChosenSku(next); setQty(1); }}
               />
             </div>
 

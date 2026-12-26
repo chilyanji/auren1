@@ -1,10 +1,12 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/ApiResponse.js';
 import ApiError from '../../utils/ApiError.js';
 import Product from '../../models/Product.js';
 import { UPLOADS } from '../../config/uploads.js';
 import { storeImage, deleteImage, filenameFromUrl } from '../../services/image.service.js';
-import { getStorage } from '../../services/uploadStorage.js';
 
 /** POST /api/admin/uploads/images — multipart, field "images". */
 export const upload = asyncHandler(async (req, res) => {
@@ -51,8 +53,12 @@ export const remove = asyncHandler(async (req, res) => {
  * leaves these behind; this is how you find them without guessing.
  */
 export const orphans = asyncHandler(async (req, res) => {
-  // Phase 13: listed through the configured storage (disk or MongoDB).
-  const files = await getStorage().list();
+  let files = [];
+  try {
+    files = await fs.readdir(UPLOADS.dir);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
 
   const referenced = new Set();
   const products = await Product.find({}, 'images.url').lean();
@@ -63,9 +69,19 @@ export const orphans = asyncHandler(async (req, res) => {
     }
   }
 
-  const stray = files
-    .filter((f) => !referenced.has(f.filename))
-    .map((f) => ({ ...f, url: `${UPLOADS.urlPrefix}/${f.filename}` }));
+  const stray = [];
+  for (const file of files) {
+    if (referenced.has(file)) continue;
+    const stat = await fs.stat(path.join(UPLOADS.dir, file)).catch(() => null);
+    if (stat?.isFile()) {
+      stray.push({
+        filename: file,
+        url: `${UPLOADS.urlPrefix}/${file}`,
+        bytes: stat.size,
+        modifiedAt: stat.mtime,
+      });
+    }
+  }
 
   sendSuccess(res, {
     data: {

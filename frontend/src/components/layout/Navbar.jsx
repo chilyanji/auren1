@@ -40,11 +40,14 @@ export default function Navbar() {
   }, []);
 
   /* Any navigation closes every overlay. */
-  useEffect(() => {
+  const locKey = `${location.pathname}${location.search}`;
+  const [lastLocKey, setLastLocKey] = useState(locKey);
+  if (locKey !== lastLocKey) {
+    setLastLocKey(locKey);
     setDrawerOpen(false);
     setSearchOpen(false);
     setOpenSection(null);
-  }, [location.pathname, location.search]);
+  }
 
   /* Escape closes overlays. */
   useEffect(() => {

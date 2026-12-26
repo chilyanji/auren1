@@ -74,11 +74,31 @@ const orderSchema = new mongoose.Schema(
       method: { type: String, enum: PAYMENT_METHODS, required: true },
       status: { type: String, enum: PAYMENT_STATUS, default: 'pending' },
       razorpayOrderId:   { type: String, default: null, index: true, sparse: true },
+      gatewayOrderCreating: { type: Boolean, default: false },
       razorpayPaymentId: { type: String, default: null },
       razorpaySignature: { type: String, default: null },
       paidAt:   { type: Date, default: null },
       failureReason: { type: String, default: null },
+
+      /* Refund ledger. "refundedAmount" counts gateway-accepted refunds
+         (initiated or processed) so two requests can never refund more
+         than the order total. A failed refund is removed from the total. */
+      refundedAmount: { type: Number, default: 0, min: 0 },
+      refundInFlight: { type: Boolean, default: false },
+      refunds: [{
+        _id: false,
+        refundId:    { type: String, default: null },
+        amount:      { type: Number, required: true, min: 1 },
+        status:      { type: String, enum: ['initiated', 'processed', 'failed'], default: 'initiated' },
+        reason:      { type: String, default: '' },
+        createdAt:   { type: Date, default: Date.now },
+        processedAt: { type: Date, default: null },
+      }],
     },
+
+    /* Set by the storefront per checkout attempt. A retried request
+       returns the original order instead of placing a second one. */
+    idempotencyKey: { type: String, default: null },
 
     status: { type: String, enum: ORDER_STATUS, default: 'pending', index: true },
     statusHistory: [
@@ -118,6 +138,10 @@ orderSchema.index({ user: 1, placedAt: -1 });
 // Admin queues.
 orderSchema.index({ status: 1, placedAt: -1 });
 orderSchema.index({ 'payment.status': 1, placedAt: -1 });
+orderSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);
 
 /** Appends to the audit trail. Never mutate `status` directly. */
 orderSchema.methods.pushStatus = function pushStatus(status, note = '') {

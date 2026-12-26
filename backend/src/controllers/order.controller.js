@@ -20,6 +20,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     addressId,
     paymentMethod,
     customerNote: customerNote ?? '',
+    idempotencyKey: req.get('idempotency-key') ?? null,
   });
 
   sendSuccess(res, {

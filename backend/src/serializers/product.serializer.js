@@ -55,11 +55,3 @@ export const serializeProduct = (p) => ({
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
 });
-
-/** Admin payload: the detail payload plus fields only the admin edits.
-    Without status the edit form fell back to its 'draft' default, so
-    saving any published product took it off the shop. */
-export const serializeAdminProduct = (p) => ({
-  ...serializeProduct(p),
-  status: p.status,
-});

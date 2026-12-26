@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 import ApiError from '../utils/ApiError.js';
 import { UPLOADS } from '../config/uploads.js';
 import { detectImageType, readDimensions, ALLOWED_DESCRIPTION } from '../utils/imageSignature.js';
-import { getStorage } from './uploadStorage.js';
 
 /* A generated name, never the client's. An uploaded filename is
    attacker-controlled: "../../src/app.js", a 300-character name, a
@@ -11,10 +12,12 @@ import { getStorage } from './uploadStorage.js';
    a browser or a filesystem will happily hand you. */
 const STORED_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
 
+export async function ensureUploadDir() {
+  await fs.mkdir(UPLOADS.dir, { recursive: true });
+}
+
 /**
  * Validates one buffer and writes it under a generated name.
- * Phase 13: written through the configured storage (disk or MongoDB);
- * see services/uploadStorage.js.
  * @returns { url, filename, mime, bytes, width, height }
  */
 export async function storeImage(file) {
@@ -25,8 +28,15 @@ export async function storeImage(file) {
     );
   }
 
+  await ensureUploadDir();
+
   const filename = `${crypto.randomUUID()}.${type.ext}`;
-  await getStorage().save(filename, file.buffer, type.mime);
+  const target = path.join(UPLOADS.dir, filename);
+
+  /* wx fails if the path already exists. With a UUID that is
+     effectively impossible, which is the point: a silent overwrite
+     would be the symptom of something far worse. */
+  await fs.writeFile(target, file.buffer, { flag: 'wx' });
 
   const { width, height } = readDimensions(file.buffer, type.ext);
 
@@ -44,17 +54,29 @@ export async function storeImage(file) {
  * Deletes one stored image.
  *
  * Two guards against path traversal, deliberately belt-and-braces:
- * the name must match the generated-name pattern here, and the disk
- * driver also checks the resolved path stays inside the uploads folder.
+ * the name must match the generated-name pattern, and the resolved
+ * path must still sit inside the uploads directory.
  */
 export async function deleteImage(filename) {
   if (!STORED_NAME.test(String(filename))) {
     throw ApiError.badRequest('Not a stored image filename');
   }
 
-  const { deleted } = await getStorage().remove(filename);
-  // Already gone is success from the caller's point of view.
-  return deleted ? { deleted: true } : { deleted: false, reason: 'not found' };
+  const target = path.resolve(UPLOADS.dir, filename);
+  const root = path.resolve(UPLOADS.dir);
+
+  if (!target.startsWith(root + path.sep)) {
+    throw ApiError.forbidden('Refusing to delete outside the uploads directory');
+  }
+
+  try {
+    await fs.unlink(target);
+    return { deleted: true };
+  } catch (err) {
+    // Already gone is success from the caller's point of view.
+    if (err.code === 'ENOENT') return { deleted: false, reason: 'not found' };
+    throw err;
+  }
 }
 
 /** Extracts the stored filename from a /uploads/... URL, or null. */

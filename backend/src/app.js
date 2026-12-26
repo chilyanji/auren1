@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -12,9 +15,10 @@ import seoRoutes from './routes/seo.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { requireTrustedOrigin } from './middleware/originCheck.js';
 import { rejectUnsafeKeys } from './middleware/sanitizeBody.js';
-import { clientIp } from './middleware/clientIp.js';
-import { serveFrontend } from './middleware/frontend.js';
-import { serveUploads } from './services/uploadStorage.js';
+
+// ESM has no __dirname. On Windows this matters more than on Linux —
+// hand-built paths with '/' mostly work until they suddenly don't.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** Signed server-to-server; verified by HMAC, carries no cookie. */
 const WEBHOOK_PATH = '/api/payments/webhook';
@@ -25,10 +29,6 @@ app.disable('x-powered-by');
 /* Phase 12c: from TRUST_PROXY (see config/env.js). Trusting a proxy that
    is not there lets any client pick its own IP and dodge rate limits. */
 app.set('trust proxy', env.trustProxy);
-/* Phase 13: on hosts whose proxy keeps a visitor-supplied X-Forwarded-For
-   (Render), take the IP from the header the edge sets instead
-   (CLIENT_IP_HEADER). No-op when the variable is empty. */
-app.use(clientIp({ header: env.clientIpHeader }));
 
 /* ---------- Security & parsing ---------- */
 /* Helmet defaults, including Cross-Origin-Resource-Policy: same-origin
@@ -68,10 +68,18 @@ app.use(compression());
 
 if (!env.isProd) app.use(morgan('dev'));
 
-/* ---------- Uploaded product photos ----------
-   Phase 13: from disk or from MongoDB, per UPLOAD_STORAGE. Same URLs,
-   same headers either way — see services/uploadStorage.js. */
-app.use('/uploads', serveUploads);
+/* ---------- Static uploads ---------- */
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, '..', 'uploads'), {
+    maxAge: '7d',
+    index: false,                   // never serve or list a directory
+    fallthrough: false,             // a missing file 404s here, not at the catch-all
+    /* Product photos are public and may be shown by a storefront on
+       another origin, so only they are cross-origin readable. */
+    setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
+  }),
+);
 
 /* ---------- Rate limiting ---------- */
 app.use(
@@ -81,11 +89,11 @@ app.use(
     max: env.isProd ? 300 : 2000,   // a hot-reloading frontend is chatty
     standardHeaders: true,
     legacyHeaders: false,
+    // Catalogue reads and safe methods are free. Signed webhooks must never
+    // be dropped by a per-IP counter (Razorpay retries from a shared pool).
+    skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+      || req.originalUrl.split('?')[0].startsWith(WEBHOOK_PATH),
     message: { success: false, message: 'Too many requests. Please try again shortly.' },
-    /* Phase 13: the host's health checks arrive every few seconds from
-       one internal address. Counting them would eventually answer 429,
-       and the host would restart a perfectly healthy server. */
-    skip: (req) => req.method === 'GET' && req.path === '/health',
   }),
 );
 
@@ -103,15 +111,6 @@ app.use('/api', apiRoutes);
 
 /* /robots.txt and /sitemap.xml live at the site root, outside /api. */
 app.use(seoRoutes);
-
-/* ---------- The shop itself (Phase 13) ----------
-   In production this server also serves the built React app, so shop,
-   admin and API share one address. SERVE_FRONTEND=false turns it off. */
-if (env.serveFrontend) {
-  const shop = serveFrontend({ distDir: env.frontendDist, siteUrl: env.siteUrl, cspMode: env.cspMode });
-  if (shop) app.use(shop);
-  else console.warn(`[frontend] ${env.frontendDist}/index.html not found — run "npm run build" in frontend/. Serving the API only.`);
-}
 
 /* ---------- Tail: order matters ---------- */
 app.use(notFound);      // pathless, so it works on Express 4 and 5

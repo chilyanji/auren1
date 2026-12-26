@@ -19,7 +19,7 @@ export function parseProductQuery(query) {
   const limit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(num(query.limit) ?? DEFAULT_LIMIT)));
 
   return {
-    q: (query.q ?? '').trim(),
+    q: typeof query.q === 'string' ? query.q.trim().slice(0, 100) : '',
     brand: csv(query.brand),
     family: csv(query.family),
     concentration: csv(query.concentration),

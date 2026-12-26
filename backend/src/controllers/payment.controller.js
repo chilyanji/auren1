@@ -113,14 +113,18 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
 
   try {
     const result = await handleWebhookEvent({
-      eventId: eventId || `${body.event}:${body?.payload?.payment?.entity?.id ?? Date.now()}`,
+      eventId: eventId
+        || `${body.event}:${body?.payload?.payment?.entity?.id ?? body?.payload?.refund?.entity?.payment_id ?? Date.now()}`,
       event: body.event,
       payload: body.payload,
     });
     console.log('[webhook]', JSON.stringify(result));
   } catch (err) {
-    // Log and still return 200 — a retry would hit the same bug.
+    // A non-2xx makes Razorpay retry. The ledger row is marked "failed" so
+    // that retry is allowed to process the event instead of being treated
+    // as a duplicate forever.
     console.error('[webhook] handler error:', err);
+    return res.status(500).json({ success: false, message: 'Webhook processing failed' });
   }
 
   return res.status(200).json({ success: true });
